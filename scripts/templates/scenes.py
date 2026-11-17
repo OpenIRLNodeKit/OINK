@@ -9,7 +9,7 @@ scenes that are missing and forces the "main" scene as the current
 program scene (switching back if the operator changed away).
 
 Usage:
-    oink-scenes.py [password_file] [--scenes main brb privacy offline low-br] [--current main]
+    oink-scenes.py [password_file] [--scenes main privacy offline low-br starting ending] [--current main]
 
 Default password_file: $HOME/.config/obs-studio/plugin_config/obs-websocket/password
 """
@@ -32,7 +32,7 @@ except ImportError as e:
 
 WS_URL = "ws://127.0.0.1:4455"
 
-DEFAULT_SCENES = ["main", "brb", "privacy", "offline", "low-br"]
+DEFAULT_SCENES = ["main", "privacy", "offline", "low-br", "starting", "ending"]
 DEFAULT_CURRENT = "main"
 
 # OBS ships 1280x720 with its own bitrate; the node's default is the dashboard's

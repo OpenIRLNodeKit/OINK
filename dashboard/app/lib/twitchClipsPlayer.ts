@@ -25,7 +25,7 @@ export function saveTwitchClipsProvider(provider: TwitchClipsProvider): void {
   localStorage.setItem(TWITCH_CLIPS_PROVIDER_KEY, provider);
 }
 
-export const TWITCH_CLIPS_SCENES = ['main', 'brb', 'privacy', 'offline', 'low-br'] as const;
+export const TWITCH_CLIPS_SCENES = ['main', 'privacy', 'offline', 'low-br', 'starting', 'ending'] as const;
 
 export const TWITCH_CLIPS_THEMES: Array<{ value: number; label: string }> = [
   { value: 1, label: 'None' },

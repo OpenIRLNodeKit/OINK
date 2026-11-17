@@ -64,10 +64,6 @@ describe('CustomOverlayForm', () => {
     render(<CustomOverlayForm />);
     expect(screen.getByRole('heading', { name: 'Target scenes' })).toBeInTheDocument();
 
-    const brb = document.querySelector<HTMLInputElement>('input[name="scene-brb"]');
-    expect(brb).not.toBeNull();
-    expect(brb!.checked).toBe(true);
-
     const lowBr = document.querySelector<HTMLInputElement>('input[name="scene-low-br"]');
     expect(lowBr).not.toBeNull();
     expect(lowBr!.checked).toBe(true);
@@ -123,7 +119,7 @@ describe('CustomOverlayForm', () => {
     expect(mocks.provision).toHaveBeenCalledWith(
       'custom_overlay',
       'https://example.com/overlay',
-      ['brb', 'low-br'],
+      ['low-br'],
       true,
     );
   });
@@ -147,7 +143,7 @@ describe('CustomOverlayForm', () => {
     expect(mocks.provision).toHaveBeenCalledWith(
       'my_overlay',
       'https://example.com/overlay',
-      ['brb', 'low-br'],
+      ['low-br'],
       false,
     );
   });

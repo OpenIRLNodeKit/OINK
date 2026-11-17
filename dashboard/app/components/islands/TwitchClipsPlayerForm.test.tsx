@@ -50,12 +50,6 @@ describe('TwitchClipsPlayerForm', () => {
     expect(screen.getByText('my_stream')).toBeInTheDocument();
     expect(screen.queryByLabelText('Channel')).not.toBeInTheDocument();
 
-    const brb = document.querySelector<HTMLInputElement>(
-      'input[name="scene-brb"]',
-    );
-    expect(brb).not.toBeNull();
-    expect(brb!.checked).toBe(true);
-
     const lowBr = document.querySelector<HTMLInputElement>(
       'input[name="scene-low-br"]',
     );
@@ -116,7 +110,6 @@ describe('TwitchClipsPlayerForm', () => {
     const url = (screen.getByLabelText('Generated URL') as HTMLInputElement)
       .value;
     expect(mocks.provision).toHaveBeenCalledWith('twitch_clips', url, [
-      'brb',
       'low-br',
     ]);
   });
@@ -207,7 +200,6 @@ describe('TwitchClipsPlayerForm', () => {
     expect(url).toContain('https://clips.irl.ac/?channelName=my_stream');
     expect(url).toContain('days=30');
     expect(mocks.provision).toHaveBeenCalledWith('twitch_clips', url, [
-      'brb',
       'low-br',
     ]);
   });

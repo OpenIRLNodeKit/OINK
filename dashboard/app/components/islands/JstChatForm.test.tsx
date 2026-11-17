@@ -42,12 +42,6 @@ describe('JstChatForm', () => {
     expect(screen.getByText('castle_')).toBeInTheDocument();
     expect(screen.queryByLabelText('Channel')).not.toBeInTheDocument();
 
-    const brb = document.querySelector<HTMLInputElement>(
-      'input[name="scene-brb"]',
-    );
-    expect(brb).not.toBeNull();
-    expect(brb!.checked).toBe(true);
-
     const offline = document.querySelector<HTMLInputElement>(
       'input[name="scene-offline"]',
     );
@@ -170,7 +164,6 @@ describe('JstChatForm', () => {
     const url = (screen.getByLabelText('Generated URL') as HTMLInputElement)
       .value;
     expect(mocks.provision).toHaveBeenCalledWith('twitch_chat', url, [
-      'brb',
       'low-br',
     ], false);
   });

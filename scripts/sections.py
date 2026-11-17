@@ -831,7 +831,7 @@ def section_oink_obs(cfg: SetupConfig, state: HostState) -> Result:
 
 
 def section_obs_scenes(cfg: SetupConfig, state: HostState) -> Result:
-    """§6b  Create the default OBS scenes (main/brb/privacy/offline/low-br).
+    """§6b  Create the default OBS scenes (main/privacy/offline/low-br).
 
     Runs after oink-obs is up: waits for the obs-websocket port, then drives
     OBS over ws to create the default scenes and set "main" as the current

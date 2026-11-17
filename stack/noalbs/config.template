@@ -58,8 +58,8 @@
     }
   },
   "optionalScenes": {
-    "starting": null,
-    "ending": null,
+    "starting": "starting",
+    "ending": "ending",
     "privacy": "privacy",
     "refresh": null
   },

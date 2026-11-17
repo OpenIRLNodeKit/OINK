@@ -9,7 +9,7 @@ import OverlayFormShell from './OverlayFormShell';
 
 const CUSTOM_OVERLAY_STORAGE_KEY = 'oink_custom_overlay_config';
 
-const SCENES = ['main', 'brb', 'privacy', 'offline', 'low-br'] as const;
+const SCENES = ['main', 'privacy', 'offline', 'low-br', 'starting', 'ending'] as const;
 
 interface CustomOverlayConfig {
   sourceName: string;

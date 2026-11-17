@@ -77,7 +77,6 @@ test.describe('twitch clips player', () => {
 
     await setChannel(page, 'my_stream');
     await page.goto('/overlays');
-    await page.locator('label:has(input[name="scene-brb"])').click();
     await page.locator('label:has(input[name="scene-offline"])').click();
     await page.getByRole('button', { name: /Apply to OBS/ }).click();
 

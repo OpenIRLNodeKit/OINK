@@ -3,6 +3,9 @@
     "groups": [],
     "scene_order": [
         {
+            "name": "starting"
+        },
+        {
             "name": "low-br"
         },
         {
@@ -12,10 +15,10 @@
             "name": "privacy"
         },
         {
-            "name": "brb"
+            "name": "main"
         },
         {
-            "name": "main"
+            "name": "ending"
         }
     ],
     "current_scene": "main",
@@ -88,77 +91,6 @@
     "sources": [
         {
             "prev_ver": 537001984,
-            "name": "brb",
-            "uuid": "baa50d22-86b7-4cd3-8d3f-d643611dd8ed",
-            "id": "scene",
-            "versioned_id": "scene",
-            "settings": {
-                "id_counter": 0,
-                "custom_size": false,
-                "items": [],
-                "canvas": [
-                    {
-                        "width": 1080,
-                        "height": 1920,
-                        "scene": "brb"
-                    }
-                ]
-            },
-            "mixers": 0,
-            "sync": 0,
-            "flags": 0,
-            "volume": 1.0,
-            "balance": 0.5,
-            "enabled": true,
-            "muted": false,
-            "push-to-mute": false,
-            "push-to-mute-delay": 0,
-            "push-to-talk": false,
-            "push-to-talk-delay": 0,
-            "hotkeys": {
-                "OBSBasic.SelectScene": []
-            },
-            "deinterlace_mode": 0,
-            "deinterlace_field_order": 0,
-            "monitoring_type": 0,
-            "canvas_uuid": "6c69626f-6273-4c00-9d88-c5136d61696e",
-            "private_settings": {}
-        },
-        {
-            "prev_ver": 537001984,
-            "name": "brb",
-            "uuid": "cf630ded-66cd-4239-9df5-9549c24f7e75",
-            "id": "scene",
-            "versioned_id": "scene",
-            "settings": {
-                "id_counter": 0,
-                "custom_size": false,
-                "items": [],
-                "order": 3,
-                "canvas_active": false
-            },
-            "mixers": 0,
-            "sync": 0,
-            "flags": 0,
-            "volume": 1.0,
-            "balance": 0.5,
-            "enabled": true,
-            "muted": false,
-            "push-to-mute": false,
-            "push-to-mute-delay": 0,
-            "push-to-talk": false,
-            "push-to-talk-delay": 0,
-            "hotkeys": {
-                "OBSBasic.SelectScene": []
-            },
-            "deinterlace_mode": 0,
-            "deinterlace_field_order": 0,
-            "monitoring_type": 0,
-            "canvas_uuid": "0f5d712a-f8aa-44e0-acaa-1da0f9a7a645",
-            "private_settings": {}
-        },
-        {
-            "prev_ver": 537001984,
             "name": "low-br",
             "uuid": "f1b1a178-3772-4e68-a29a-ec9fd494c171",
             "id": "scene",
@@ -205,7 +137,7 @@
                 "id_counter": 0,
                 "custom_size": false,
                 "items": [],
-                "order": 0,
+                "order": 1,
                 "canvas_active": false
             },
             "mixers": 0,
@@ -351,7 +283,7 @@
                 "id_counter": 0,
                 "custom_size": false,
                 "items": [],
-                "order": 1,
+                "order": 2,
                 "canvas_active": false
             },
             "mixers": 0,
@@ -422,7 +354,7 @@
                 "id_counter": 0,
                 "custom_size": false,
                 "items": [],
-                "order": 2,
+                "order": 3,
                 "canvas_active": false
             },
             "mixers": 0,
@@ -444,6 +376,10 @@
             "monitoring_type": 0,
             "canvas_uuid": "0f5d712a-f8aa-44e0-acaa-1da0f9a7a645",
             "private_settings": {}
-        }
+        },
+        { "prev_ver": 537001984, "name": "starting", "uuid": "73008c43-b8ca-4c10-a1be-4efb6d8339b8", "id": "scene", "versioned_id": "scene", "settings": { "id_counter": 0, "custom_size": false, "items": [], "canvas": [ { "width": 1080, "height": 1920, "scene": "starting" } ] }, "mixers": 0, "sync": 0, "flags": 0, "volume": 1.0, "balance": 0.5, "enabled": true, "muted": false, "push-to-mute": false, "push-to-mute-delay": 0, "push-to-talk": false, "push-to-talk-delay": 0, "hotkeys": { "OBSBasic.SelectScene": [] }, "deinterlace_mode": 0, "deinterlace_field_order": 0, "monitoring_type": 0, "canvas_uuid": "6c69626f-6273-4c00-9d88-c5136d61696e", "private_settings": {} },
+        { "prev_ver": 537001984, "name": "starting", "uuid": "8c8be635-1320-4253-b647-3423093cc3e4", "id": "scene", "versioned_id": "scene", "settings": { "id_counter": 0, "custom_size": false, "items": [], "order": 0, "canvas_active": false }, "mixers": 0, "sync": 0, "flags": 0, "volume": 1.0, "balance": 0.5, "enabled": true, "muted": false, "push-to-mute": false, "push-to-mute-delay": 0, "push-to-talk": false, "push-to-talk-delay": 0, "hotkeys": { "OBSBasic.SelectScene": [] }, "deinterlace_mode": 0, "deinterlace_field_order": 0, "monitoring_type": 0, "canvas_uuid": "0f5d712a-f8aa-44e0-acaa-1da0f9a7a645", "private_settings": {} },
+        { "prev_ver": 537001984, "name": "ending", "uuid": "6e6907e9-1b4b-4542-bbcb-ec037ee5f1e8", "id": "scene", "versioned_id": "scene", "settings": { "id_counter": 0, "custom_size": false, "items": [], "canvas": [ { "width": 1080, "height": 1920, "scene": "ending" } ] }, "mixers": 0, "sync": 0, "flags": 0, "volume": 1.0, "balance": 0.5, "enabled": true, "muted": false, "push-to-mute": false, "push-to-mute-delay": 0, "push-to-talk": false, "push-to-talk-delay": 0, "hotkeys": { "OBSBasic.SelectScene": [] }, "deinterlace_mode": 0, "deinterlace_field_order": 0, "monitoring_type": 0, "canvas_uuid": "6c69626f-6273-4c00-9d88-c5136d61696e", "private_settings": {} },
+        { "prev_ver": 537001984, "name": "ending", "uuid": "8921e65a-eea7-4d5a-a9e4-fe3e58ab2e5a", "id": "scene", "versioned_id": "scene", "settings": { "id_counter": 0, "custom_size": false, "items": [], "order": 5, "canvas_active": false }, "mixers": 0, "sync": 0, "flags": 0, "volume": 1.0, "balance": 0.5, "enabled": true, "muted": false, "push-to-mute": false, "push-to-mute-delay": 0, "push-to-talk": false, "push-to-talk-delay": 0, "hotkeys": { "OBSBasic.SelectScene": [] }, "deinterlace_mode": 0, "deinterlace_field_order": 0, "monitoring_type": 0, "canvas_uuid": "0f5d712a-f8aa-44e0-acaa-1da0f9a7a645", "private_settings": {} }
     ]
 }

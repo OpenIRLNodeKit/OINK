@@ -31,7 +31,7 @@ export function useObsBrowserSource({
   widgetName: string;
   rerouteAudio?: boolean;
 }): ObsBrowserSource {
-  const [scenes, setScenes] = useState<string[]>(['brb', 'low-br']);
+  const [scenes, setScenes] = useState<string[]>(['low-br']);
   const [copyState, setCopyState] = useState<'idle' | 'copied'>('idle');
   const [obsStatus, setObsStatus] = useState<ObsStatus>({
     status: 'idle',

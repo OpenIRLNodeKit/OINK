@@ -930,7 +930,7 @@ def test_vertical_template_structure(cfg):
 
     main_canvas = MAIN_CANVAS_UUID
     vertical_canvas = VERTICAL_CANVAS_UUID
-    names = ["main", "brb", "privacy", "offline", "low-br"]
+    names = ["main", "privacy", "offline", "low-br", "starting", "ending"]
 
     main_scenes = {}
     vertical_scenes = {}
@@ -995,6 +995,7 @@ def test_scenes_default_output_1080p30(cfg):
     """The scenes helper converges the profile onto the dashboard's 1080p30
     preset (resolution + fps + bitrate) so /settings highlights it by default."""
     src = cfg.template("scenes.py")
+    assert '"starting"' in src and '"ending"' in src
     assert 'PRESET_VIDEO = (1920, 1080, 30, 6000)' in src
     assert 'if current == PRESET_VIDEO:' in src
     assert '"SetVideoSettings"' in src

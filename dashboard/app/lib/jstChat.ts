@@ -3,7 +3,7 @@
 export const JST_CHAT_BASE_URL = 'https://itsalviiin.github.io/JstChat2/#/chat';
 const JST_CHAT_STORAGE_KEY = 'oink_jst_chat_config';
 
-export const JST_CHAT_SCENES = ['main', 'brb', 'privacy', 'offline', 'low-br'] as const;
+export const JST_CHAT_SCENES = ['main', 'privacy', 'offline', 'low-br', 'starting', 'ending'] as const;
 
 export type SharedChatBadge = 'off' | 'simple' | 'profile';
 
