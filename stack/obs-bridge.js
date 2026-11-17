@@ -258,6 +258,48 @@ function buildIdentify(password, hello) {
   return identify;
 }
 
+// LAN exposure is default-on: the firewall only loops the port back when this
+// marker exists. The dashboard toggles it; the firewall script re-reads it.
+const OBS_WS_LAN_DISABLED = path.join(STACK_DIR, 'obs-ws-lan.disabled');
+
+// Card shows the address a human's tools should dial: the host the dashboard
+// was opened on (the public name behind a reverse proxy), ws/wss following the
+// request scheme. Set OBS_WS_PUBLIC_URL when the websocket is reached on a
+// different scheme/port than the dashboard (TLS terminator, port forward).
+function wsPublicHost(hostHeader) {
+  const raw = String(hostHeader || '').trim().toLowerCase();
+  const host = raw.startsWith('[')
+    ? raw.slice(0, raw.indexOf(']') + 1)
+    : raw.split(':')[0];
+  if (/^\[[0-9a-f:.]+\]$/.test(host)) return host;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return host;
+  if (/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host)) return host;
+  return OBS_WS_HOST;
+}
+
+function getObsWebSocketInfo(hostHeader, forwardedProto) {
+  const host = wsPublicHost(hostHeader);
+  const proto = String(forwardedProto || '').split(',')[0].trim().toLowerCase();
+  const scheme = proto === 'https' ? 'wss' : 'ws';
+  return {
+    host: OBS_WS_HOST,
+    port: OBS_WS_PORT,
+    url: process.env.OBS_WS_PUBLIC_URL || `${scheme}://${host}:${OBS_WS_PORT}`,
+    password: getObsPassword(),
+    lanEnabled: !fs.existsSync(OBS_WS_LAN_DISABLED),
+  };
+}
+
+// Dashboard "live status": a full identify + GetVersion round-trip. Stream
+// state is a separate concern (getStreamStatus).
+async function getObsWebSocketStatus() {
+  try {
+    return { connected: true, ...(await getObsVersion()) };
+  } catch {
+    return { connected: false, obsVersion: null, obsWebSocketVersion: null };
+  }
+}
+
 function getObsPassword() {
   const configFile = path.join(STACK_DIR, 'noalbs', 'config.json');
   if (fs.existsSync(configFile)) {
@@ -1295,6 +1337,8 @@ module.exports = {
   MULTISTREAM_PLATFORMS,
   ensureObs,
   getObsPassword,
+  getObsWebSocketInfo,
+  getObsWebSocketStatus,
   obsEnqueue,
   _obsHasInputKind,
   _getPrimaryPlatform,

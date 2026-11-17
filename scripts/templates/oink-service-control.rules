@@ -13,7 +13,19 @@
 // Keep in sync with CTRL_UNITS in stack/log-server.js.
 // polkit's JS engine is ES5-era: no Array.prototype.includes, arrow fns, etc.
 // Use indexOf for membership tests.
+//
+// oink-firewall.service is restart-only: the OBS WebSocket LAN toggle rewrites
+// a marker file and restarts the guard. Stop is not granted — that would leave
+// 4455/5900 unprotected.
 polkit.addRule(function (action, subject) {
+  if (
+    action.id == "org.freedesktop.systemd1.manage-units" &&
+    subject.user == "$OINK_USER" &&
+    action.lookup("unit") == "oink-firewall.service" &&
+    action.lookup("verb") == "restart"
+  ) {
+    return polkit.Result.YES;
+  }
   if (
     action.id == "org.freedesktop.systemd1.manage-units" &&
     subject.user == "$OINK_USER" &&

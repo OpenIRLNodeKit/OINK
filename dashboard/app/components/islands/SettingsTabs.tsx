@@ -11,6 +11,7 @@ import BackupCard from './BackupCard';
 import ChangePasswordCard from './ChangePasswordCard';
 import DiskUsageCard from './DiskUsageCard';
 import ObsPluginsCard from './ObsPluginsCard';
+import ObsWebSocketCard from './ObsWebSocketCard';
 import StreamKeysForm from './StreamKeysForm';
 import StreamSettingsForm from './StreamSettingsForm';
 import SwitcherConfigForm from './SwitcherConfigForm';
@@ -42,6 +43,15 @@ export default function SettingsTabs() {
           description="Encoder, resolution, framerate, and bitrate."
         >
           <StreamSettingsForm />
+        </Card>
+      )}
+
+      {canOperate && (
+        <Card
+          title="OBS WebSocket"
+          description="Connection details for third-party OBS control tools on this node."
+        >
+          <ObsWebSocketCard />
         </Card>
       )}
 

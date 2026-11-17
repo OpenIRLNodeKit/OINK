@@ -19,10 +19,29 @@ vi.mock('../../lib/auth', async () => {
 import { listUsers, type AuthUser } from '../../lib/auth';
 
 function stubAuthStatus(body: unknown) {
-  vi.spyOn(global, 'fetch').mockImplementation(async () => {
+  vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
     // Fresh Response per call: bodies are single-use streams, and the Settings
     // panels (preview, stream settings, switcher) also fetch on mount.
-    return new Response(JSON.stringify(body), {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    let payload = body;
+    if (url.includes('/api/obs/websocket/status')) {
+      payload = {
+        ok: true,
+        connected: true,
+        obsVersion: '31.0.0',
+        obsWebSocketVersion: '5.5.0',
+      };
+    } else if (url.includes('/api/obs/websocket')) {
+      payload = {
+        ok: true,
+        host: '127.0.0.1',
+        port: 4455,
+        url: 'ws://127.0.0.1:4455',
+        password: 'test-password',
+        lanEnabled: true,
+      };
+    }
+    return new Response(JSON.stringify(payload), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -77,6 +96,7 @@ describe('SettingsTabs', () => {
     expect(generalTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Users & Access' })).toBeNull();
     await screen.findByRole('heading', { name: 'Appearance' });
+    expect(screen.queryByRole('heading', { name: 'OBS WebSocket' })).toBeNull();
 
     await user.click(accountTab);
     expect(accountTab).toHaveAttribute('aria-selected', 'true');
@@ -103,6 +123,7 @@ describe('SettingsTabs', () => {
     const usersTab = screen.getByRole('tab', { name: 'Users & Access' });
     expect(generalTab).toHaveAttribute('aria-selected', 'true');
     await screen.findByRole('heading', { name: 'Appearance' });
+    expect(screen.getByRole('heading', { name: 'OBS WebSocket' })).toBeInTheDocument();
 
     await user.click(accountTab);
     await screen.findByRole('heading', { name: 'Change Password' });

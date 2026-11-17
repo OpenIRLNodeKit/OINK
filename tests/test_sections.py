@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import pathlib
 import shutil
@@ -1001,18 +1002,28 @@ def test_scenes_default_output_1080p30(cfg):
 
 
 def test_firewall_guard_blocks_loopback_only_ports(cfg):
-    """obs-websocket (4455) and x11vnc (5900) cannot bind loopback fully; the
-    guard must drop inbound on both from non-loopback (IPv4+IPv6 via `inet`),
-    and the unit must run it before those services start."""
+    """x11vnc (5900) cannot bind loopback fully; the guard must always drop it
+    from non-loopback. obs-websocket (4455) allows private LAN ranges by default
+    and falls back to loopback-only when the dashboard writes the marker."""
     script = cfg.template("oink-firewall.sh")
     assert 'tcp dport "$port" drop' in script
-    assert 'PORTS="4455 5900"' in script
+    assert 'PORTS="5900"' in script
     assert 'iifname != "lo"' in script
     assert "inet" in script
+    assert 'obs-ws-lan.disabled' in script
+    assert "192.168.0.0/16" in script
+    assert "fc00::/7" in script
 
     unit = cfg.template("oink-firewall.service")
     assert "ExecStart=$OINK_LIBEXEC/oink-firewall.sh" in unit
     assert "Before=oink-obs.service oink-vnc.service" in unit
+
+
+def test_firewall_script_reads_stack_marker(cfg):
+    """The LAN toggle marker lives in the runtime stack dir, substituted when
+    the installer writes the root-owned guard script."""
+    assert "$STACK_DIR/obs-ws-lan.disabled" in cfg.template("oink-firewall.sh")
+    assert '.replace("$STACK_DIR", str(cfg.stack_dir))' in inspect.getsource(sections.section_oink_obs)
 
 
 def test_vnc_unit_orders_after_firewall_guard(cfg):

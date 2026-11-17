@@ -788,7 +788,7 @@ def section_oink_obs(cfg: SetupConfig, state: HostState) -> Result:
         # Loopback-only port guard: obs-websocket listens on 0.0.0.0:4455 with no
         # bind-address option, so block public inbound via a small nftables unit.
         fw_script = OINK_LIBEXEC / "oink-firewall.sh"
-        fw_script.write_text(cfg.template("oink-firewall.sh"))
+        fw_script.write_text(cfg.template("oink-firewall.sh").replace("$STACK_DIR", str(cfg.stack_dir)))
         os.chmod(fw_script, 0o755)
 
     fw_unit = cfg.template("oink-firewall.service").replace("$OINK_LIBEXEC", str(OINK_LIBEXEC))

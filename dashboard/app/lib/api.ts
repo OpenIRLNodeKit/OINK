@@ -793,6 +793,61 @@ export async function getObsStreamStatus(): Promise<StreamStatus> {
   };
 }
 
+export interface ObsWebSocketInfo {
+  host: string;
+  port: number;
+  url: string;
+  password: string;
+  lanEnabled: boolean;
+}
+
+export interface ObsWebSocketStatus {
+  connected: boolean;
+  obsVersion: string | null;
+  obsWebSocketVersion: string | null;
+}
+
+export async function getObsWebSocketInfo(): Promise<ObsWebSocketInfo> {
+  const res = await fetch('/api/obs/websocket');
+  const data = (await res.json()) as { ok: boolean; error?: string } & Partial<ObsWebSocketInfo>;
+  if (!data.ok) {
+    throw new Error(data.error || 'Failed to load OBS websocket credentials');
+  }
+  return {
+    host: data.host || '',
+    port: data.port || 0,
+    url: data.url || '',
+    password: data.password || '',
+    lanEnabled: data.lanEnabled === true,
+  };
+}
+
+export async function getObsWebSocketStatus(): Promise<ObsWebSocketStatus> {
+  const res = await fetch('/api/obs/websocket/status');
+  const data = (await res.json()) as { ok: boolean; error?: string } & Partial<ObsWebSocketStatus>;
+  if (!data.ok) {
+    throw new Error(data.error || 'Failed to probe OBS websocket');
+  }
+  return {
+    connected: data.connected === true,
+    obsVersion: data.obsVersion || null,
+    obsWebSocketVersion: data.obsWebSocketVersion || null,
+  };
+}
+
+export async function setObsWebSocketLan(enabled: boolean): Promise<boolean> {
+  const res = await apiFetch('/api/obs/websocket/lan', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  });
+  const data = (await res.json()) as { ok: boolean; error?: string; lanEnabled?: boolean };
+  if (!data.ok) {
+    throw new Error(data.error || 'Failed to update OBS websocket LAN access');
+  }
+  return data.lanEnabled === true;
+}
+
 // ── OBS recording control ───────────────────────────────────────────────────
 
 export async function startObsRecord(): Promise<void> {

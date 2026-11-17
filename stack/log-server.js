@@ -51,7 +51,7 @@ const {
 } = require('./plugins');
 const {
   ensureObs, _getPrimaryPlatform, listScenes, getCurrentScene, switchScene,
-  getObsVersion,
+  getObsVersion, getObsWebSocketInfo, getObsWebSocketStatus,
   getStreamSettings, setStreamSettings, validateStreamSettings,
   provisionMediaSource, deleteMediaSource, provisionBrowserSource, deleteBrowserSource,
   getIngestControls, setIngestMute, setIngestVisible, restartIngestSource,
@@ -1161,6 +1161,59 @@ const server = http.createServer(async (req, res) => {
       const status = await getStreamStatus();
       json(res, 200, { ok: true, ...status });
     }, { server: 502, generic: 'Failed to get stream status' });
+  }
+
+  // GET /api/obs/websocket — connection details for third-party OBS tools.
+  // The response carries the plaintext websocket password: operator/admin only,
+  // and never cacheable.
+  if (pathname === '/api/obs/websocket' && req.method === 'GET') {
+    if (!requireRole(req, res, [ROLES.ADMIN, ROLES.OPERATOR])) return;
+    return handleApi(res, async () => {
+      res.setHeader('Cache-Control', 'no-store');
+      json(res, 200, {
+        ok: true,
+        ...getObsWebSocketInfo(req.headers.host, req.headers['x-forwarded-proto']),
+      });
+    }, { server: 502, generic: 'Failed to read OBS websocket credentials' });
+  }
+
+  // GET /api/obs/websocket/status — authenticated websocket probe (not stream
+  // state). Reachable-but-unauthenticated counts as disconnected.
+  if (pathname === '/api/obs/websocket/status' && req.method === 'GET') {
+    if (!requireRole(req, res, [ROLES.ADMIN, ROLES.OPERATOR])) return;
+    return handleApi(res, async () => {
+      res.setHeader('Cache-Control', 'no-store');
+      json(res, 200, { ok: true, ...(await getObsWebSocketStatus()) });
+    }, { server: 502, generic: 'Failed to probe OBS websocket' });
+  }
+
+  // PUT /api/obs/websocket/lan  {enabled} — allow obs-websocket (4455) from
+  // private LAN ranges. Default-on; the firewall script reads the marker at
+  // boot, so this only has to restart the guard unit.
+  if (pathname === '/api/obs/websocket/lan' && req.method === 'PUT') {
+    const user = requireRole(req, res, [ROLES.ADMIN, ROLES.OPERATOR]);
+    if (!user) return;
+    return handleApi(res, async () => {
+      const { enabled } = await readJson(req);
+      if (typeof enabled !== 'boolean') throw new InputError('enabled must be a boolean');
+      const marker = path.join(STACK_DIR, 'obs-ws-lan.disabled');
+      if (enabled) fs.rmSync(marker, { force: true });
+      else fs.writeFileSync(marker, '1\n', { mode: 0o600 });
+      try {
+        systemctl('restart', 'oink-firewall', { timeout: 30000 });
+      } catch (e) {
+        // Keep the marker in step with the live firewall.
+        if (enabled) fs.writeFileSync(marker, '1\n', { mode: 0o600 });
+        else fs.rmSync(marker, { force: true });
+        throw e;
+      }
+      auditReq(user, `${enabled ? 'enabled' : 'disabled'} OBS websocket LAN access`);
+      json(res, 200, {
+        ok: true,
+        message: enabled ? 'LAN access enabled' : 'LAN access disabled',
+        lanEnabled: enabled,
+      });
+    }, { server: 500, generic: 'Failed to update OBS websocket LAN access' });
   }
 
   // POST /api/obs/record/start
