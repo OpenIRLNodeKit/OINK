@@ -15,6 +15,7 @@ export default [
   ]),
   layout("routes/auth.tsx", [
     route("dashboard", "routes/dashboard.tsx"),
+    route("controller", "routes/controller.tsx"),
     route("settings", "routes/settings.tsx"),
     route("overlays", "routes/overlays.tsx"),
     route("ingest", "routes/ingest.tsx"),

@@ -11,6 +11,7 @@ import { getSettings } from '../lib/api';
 
 const TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
+  '/controller': 'Controller',
   '/preview': 'Preview',
   '/settings': 'Settings',
   '/overlays': 'Overlays',
@@ -22,6 +23,7 @@ const TITLES: Record<string, string> = {
 
 const ACTIVE_PAGES: Record<string, string> = {
   '/dashboard': 'dashboard',
+  '/controller': 'controller',
   '/preview': 'preview',
   '/settings': 'settings',
   '/overlays': 'overlays',

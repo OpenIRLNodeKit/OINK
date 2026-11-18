@@ -797,9 +797,9 @@ function restartIngestSource(name) {
   });
 }
 
-async function _setSceneItemEnabled(req, sourceName, canvasUuid, visible) {
-  const lookup = { sceneName: 'main', sourceName };
-  const update = { sceneName: 'main', sceneItemId: null, sceneItemEnabled: visible === true };
+async function _setSceneItemEnabled(req, sceneName, sourceName, canvasUuid, visible) {
+  const lookup = { sceneName, sourceName };
+  const update = { sceneName, sceneItemId: null, sceneItemEnabled: visible === true };
   if (canvasUuid) {
     lookup.canvasUuid = canvasUuid;
     update.canvasUuid = canvasUuid;
@@ -813,18 +813,112 @@ function setIngestVisible(name, visible) {
     const bridge = await ensureObs();
     const req = (type, data) => bridge.request(type, data);
     try {
-      await _setSceneItemEnabled(req, name, null, visible);
+      await _setSceneItemEnabled(req, 'main', name, null, visible);
     } catch {
       throw new InputError(`no OBS source named "${name}"`);
     }
     let vertical = null;
     try {
-      await _setSceneItemEnabled(req, name, AITUM_VERTICAL_CANVAS_UUID, visible);
+      await _setSceneItemEnabled(req, 'main', name, AITUM_VERTICAL_CANVAS_UUID, visible);
       vertical = visible === true;
     } catch {
       // No vertical copy for this source.
     }
     return { name, visible: visible === true, vertical };
+  });
+}
+
+// ── Controller: every source in a scene ──────────────────────────────────────
+// The controller page lists all scene items (not just ingests) with their
+// audio and visibility state. Mute and volume are input-level (all scenes and
+// both canvases); visibility is scene-item-level.
+
+// Pure: join GetSceneItemList items with the per-input audio lookups. Scene
+// sources (groups, nested scenes) carry no input audio, so their audio fields
+// stay null and the UI disables those controls.
+function mapSceneSources({
+  items,
+  mutes = {},
+  volumes = {},
+}) {
+  return (items || []).map((item) => {
+    const name = item.sourceName;
+    const isInput = item.sourceType === 'OBS_SOURCE_TYPE_INPUT';
+    return {
+      name,
+      sceneItemId: item.sceneItemId,
+      kind: item.inputKind || null,
+      type: item.sourceType || null,
+      visible: item.sceneItemEnabled === true,
+      muted: isInput && typeof mutes[name] === 'boolean' ? mutes[name] : null,
+      volumeDb: isInput && typeof volumes[name] === 'number' ? volumes[name] : null,
+    };
+  });
+}
+
+function getSceneSources(sceneName) {
+  return obsEnqueue(async () => {
+    const bridge = await ensureObs();
+    const req = (type, data) => bridge.request(type, data);
+    let scene = typeof sceneName === 'string' ? sceneName.trim() : '';
+    if (!scene) scene = (await req('GetCurrentProgramScene')).currentProgramScene;
+    const items = (await req('GetSceneItemList', { sceneName: scene })).sceneItems || [];
+    const mutes = {};
+    const volumes = {};
+    for (const item of items) {
+      if (item.sourceType !== 'OBS_SOURCE_TYPE_INPUT') continue;
+      const name = item.sourceName;
+      try {
+        mutes[name] = (await req('GetInputMute', { inputName: name })).inputMuted === true;
+      } catch {
+        // No audio capability — leave null.
+      }
+      try {
+        volumes[name] = (await req('GetInputVolume', { inputName: name })).inputVolumeDb;
+      } catch {
+        // Leave null.
+      }
+    }
+    return {
+      scene,
+      sources: mapSceneSources({ items, mutes, volumes }),
+    };
+  });
+}
+
+function setSceneSourceVisible(sceneName, sourceName, visible) {
+  return obsEnqueue(async () => {
+    const bridge = await ensureObs();
+    const req = (type, data) => bridge.request(type, data);
+    try {
+      await _setSceneItemEnabled(req, sceneName, sourceName, null, visible);
+    } catch {
+      throw new InputError(`no OBS source named "${sourceName}" in scene "${sceneName}"`);
+    }
+    let vertical = null;
+    if (sceneName === 'main') {
+      try {
+        await _setSceneItemEnabled(
+          req, sceneName, sourceName, AITUM_VERTICAL_CANVAS_UUID, visible,
+        );
+        vertical = visible === true;
+      } catch {
+        // No vertical copy for this source.
+      }
+    }
+    return { sceneName, name: sourceName, visible: visible === true, vertical };
+  });
+}
+
+function setInputVolume(name, volumeDb) {
+  return obsEnqueue(async () => {
+    const bridge = await ensureObs();
+    try {
+      await bridge.request('SetInputVolume', { inputName: name, inputVolumeDb: volumeDb });
+    } catch {
+      throw new InputError(`OBS input "${name}" has no adjustable volume`);
+    }
+    return { name, volumeDb };
   });
 }
 
@@ -1413,6 +1507,10 @@ module.exports = {
   setIngestMute,
   setIngestVisible,
   restartIngestSource,
+  mapSceneSources,
+  getSceneSources,
+  setSceneSourceVisible,
+  setInputVolume,
   switchScene,
   getStreamSettings,
   setStreamSettings,

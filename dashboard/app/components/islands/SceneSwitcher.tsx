@@ -10,6 +10,8 @@ interface SceneSwitcherProps extends UseObsScenesResult {
   managedScenes?: string[];
   /** True when NOALBS is running and `bitrateSwitcherEnabled`. */
   managedActive?: boolean;
+  /** Wide page: lay the buttons out in a responsive grid instead of a column. */
+  grid?: boolean;
 }
 
 function RobotIcon({ active }: { active: boolean }) {
@@ -51,6 +53,7 @@ export default function SceneSwitcher({
   switchScene,
   managedScenes = [],
   managedActive = false,
+  grid = false,
 }: SceneSwitcherProps) {
   if (loading && scenes.length === 0) {
     return (
@@ -79,7 +82,15 @@ export default function SceneSwitcher({
         </Badge>
       </div>
 
-      <div className="flex flex-col gap-2" role="group" aria-label="OBS scenes">
+      <div
+        className={
+          grid
+            ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3'
+            : 'flex flex-col gap-2'
+        }
+        role="group"
+        aria-label="OBS scenes"
+      >
         {scenes.map((scene) => {
           const isActive = scene === current;
           const isPending = pending === scene;

@@ -12,7 +12,7 @@ const assert = require('node:assert');
 // Import the pure helper without touching a live OBS: the module reads
 // components.json + host-info.json at load; both exist in stack/.
 process.env.OINK_STACK_DIR = require('path').join(__dirname, '..', 'stack');
-const { centeredBoundsTransform, mapIngestControls, streamOutputParams } = require('./obs-bridge.js');
+const { centeredBoundsTransform, mapIngestControls, mapSceneSources, streamOutputParams } = require('./obs-bridge.js');
 
 const close = (a, b) => Math.abs(a - b) < 1e-9;
 
@@ -100,4 +100,69 @@ test('streamOutputParams reads Advanced output when OBS is in Advanced mode', ()
   );
   assert.deepStrictEqual(out, { encoder: 'x264', bitrate: 6000, outputMode: 'Advanced' });
   assert.deepStrictEqual(streamOutputParams('Advanced', {}, {}).bitrate, 0);
+});
+
+// ── mapSceneSources (controller board) ──────────────────────────────────────
+// Joins GetSceneItemList items with the per-input audio lookups. Scene sources
+// (groups, nested scenes) carry no input audio, so those fields stay null.
+
+function sceneItem(overrides = {}) {
+  return {
+    sourceName: 'Camera',
+    sceneItemId: 4,
+    sceneItemEnabled: true,
+    sceneItemLocked: false,
+    inputKind: 'vlc_source',
+    sourceType: 'OBS_SOURCE_TYPE_INPUT',
+    ...overrides,
+  };
+}
+
+test('mapSceneSources maps an input source with audio state', () => {
+  const [source] = mapSceneSources({
+    items: [sceneItem({ sceneItemEnabled: false })],
+    mutes: { Camera: false },
+    volumes: { Camera: -12.5 },
+  });
+  assert.deepStrictEqual(source, {
+    name: 'Camera',
+    sceneItemId: 4,
+    kind: 'vlc_source',
+    type: 'OBS_SOURCE_TYPE_INPUT',
+    visible: false,
+    muted: false,
+    volumeDb: -12.5,
+  });
+});
+
+test('mapSceneSources leaves group and scene sources with null audio', () => {
+  const sources = mapSceneSources({
+    items: [
+      sceneItem({ sourceName: 'Overlay', inputKind: null, sourceType: 'OBS_SOURCE_TYPE_SCENE' }),
+      sceneItem({ sourceName: 'Group 1', inputKind: null, sourceType: 'OBS_SOURCE_TYPE_SCENE', isGroup: true }),
+    ],
+    mutes: { Overlay: true, 'Group 1': true },
+    volumes: { Overlay: -5 },
+  });
+  assert.strictEqual(sources.length, 2);
+  for (const source of sources) {
+    assert.strictEqual(source.muted, null);
+    assert.strictEqual(source.volumeDb, null);
+  }
+});
+
+test('mapSceneSources tolerates failed audio lookups and empty lists', () => {
+  const [source] = mapSceneSources({ items: [sceneItem()] });
+  assert.strictEqual(source.muted, null);
+  assert.strictEqual(source.volumeDb, null);
+  assert.deepStrictEqual(mapSceneSources({}), []);
+  assert.deepStrictEqual(mapSceneSources({ items: [] }), []);
+});
+
+test('mapSceneSources defaults unknown kind and missing visibility', () => {
+  const [source] = mapSceneSources({
+    items: [sceneItem({ inputKind: undefined, sceneItemEnabled: undefined })],
+  });
+  assert.strictEqual(source.kind, null);
+  assert.strictEqual(source.visible, false);
 });

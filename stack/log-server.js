@@ -55,6 +55,8 @@ const {
   getStreamSettings, setStreamSettings, validateStreamSettings,
   provisionMediaSource, deleteMediaSource, provisionBrowserSource, deleteBrowserSource,
   getIngestControls, setIngestMute, setIngestVisible, restartIngestSource,
+  getSceneSources, setSceneSourceVisible,
+  setInputVolume,
   getPrimaryPlatform, setPrimaryPlatform, getStreamService, setStreamServiceKey,
   readMultistreamConfig, multistreamKeyState, applyMultistreamKeys, removePlatformFromMultistream,
   writeMultistreamConfig,
@@ -1360,6 +1362,50 @@ const server = http.createServer(async (req, res) => {
       if (!name || typeof name !== 'string' || !name.trim()) throw new InputError('name is required');
       json(res, 200, { ok: true, ...(await restartIngestSource(name.trim())) });
     }, { server: 502, generic: 'Failed to restart ingest source in OBS' });
+  }
+
+  // GET /api/obs/scene-sources?scene=NAME — every source in a scene (defaults
+  // to the current program scene) for the controller board.
+  if (pathname === '/api/obs/scene-sources' && req.method === 'GET') {
+    const user = requireRole(req, res, [ROLES.ADMIN, ROLES.OPERATOR, ROLES.VIEWER]);
+    if (!user) return;
+    return handleApi(res, async () => {
+      const scene = (new URLSearchParams(parsed.search).get('scene') || '')
+        .trim().slice(0, 200);
+      json(res, 200, { ok: true, ...(await getSceneSources(scene)) });
+    }, { server: 502, generic: 'Failed to read scene sources from OBS' });
+  }
+
+  // POST /api/obs/scene-sources/visibility  {sceneName, sourceName, visible}
+  // Scene-item visibility for any scene (mirrors the vertical canvas for "main").
+  if (pathname === '/api/obs/scene-sources/visibility' && req.method === 'POST') {
+    const user = requireRole(req, res, [ROLES.ADMIN, ROLES.OPERATOR]);
+    if (!user) return;
+    return handleApi(res, async () => {
+      const { sceneName, sourceName, visible } = await readJson(req);
+      if (!sceneName || typeof sceneName !== 'string' || !sceneName.trim()) throw new InputError('sceneName is required');
+      if (!sourceName || typeof sourceName !== 'string' || !sourceName.trim()) throw new InputError('sourceName is required');
+      if (typeof visible !== 'boolean') throw new InputError('visible must be a boolean');
+      json(res, 200, {
+        ok: true,
+        ...(await setSceneSourceVisible(sceneName.trim(), sourceName.trim(), visible)),
+      });
+    }, { server: 502, generic: 'Failed to set scene source visibility in OBS' });
+  }
+
+  // POST /api/obs/media-source/volume  {name, volumeDb}
+  // Input-level (all scenes, both canvases).
+  if (pathname === '/api/obs/media-source/volume' && req.method === 'POST') {
+    const user = requireRole(req, res, [ROLES.ADMIN, ROLES.OPERATOR]);
+    if (!user) return;
+    return handleApi(res, async () => {
+      const { name, volumeDb } = await readJson(req);
+      if (!name || typeof name !== 'string' || !name.trim()) throw new InputError('name is required');
+      if (!Number.isFinite(volumeDb) || volumeDb < -100 || volumeDb > 26) {
+        throw new InputError('volumeDb must be a number between -100 and 26');
+      }
+      json(res, 200, { ok: true, ...(await setInputVolume(name.trim(), volumeDb)) });
+    }, { server: 502, generic: 'Failed to set input volume in OBS' });
   }
 
   // --- OBS plugin manager (default plugins + uploads) ---

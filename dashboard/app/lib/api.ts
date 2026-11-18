@@ -237,6 +237,55 @@ export async function restartIngest(name: string): Promise<void> {
   await postIngestControl('/api/obs/media-source/restart', { name });
 }
 
+// Every source in one OBS scene, for the controller board. Audio fields are
+// input-level (shared across scenes); visibility and lock are scene-item-level.
+export interface SceneSource {
+  name: string;
+  sceneItemId: number;
+  kind: string | null;
+  type: string | null;
+  visible: boolean;
+  muted: boolean | null;
+  volumeDb: number | null;
+}
+
+export interface SceneSources {
+  scene: string;
+  sources: SceneSource[];
+}
+
+export async function getSceneSources(scene?: string): Promise<SceneSources> {
+  const query = scene ? `?scene=${encodeURIComponent(scene)}` : '';
+  const res = await fetch(`/api/obs/scene-sources${query}`);
+  const data = (await res.json()) as {
+    ok: boolean;
+    error?: string;
+    scene?: string;
+    sources?: SceneSource[];
+  };
+  if (!data.ok) throw new Error(data.error || 'Failed to load scene sources');
+  return { scene: data.scene ?? '', sources: data.sources ?? [] };
+}
+
+export async function setSceneSourceVisible(
+  sceneName: string,
+  sourceName: string,
+  visible: boolean,
+): Promise<void> {
+  await postIngestControl('/api/obs/scene-sources/visibility', {
+    sceneName,
+    sourceName,
+    visible,
+  });
+}
+
+export async function setInputVolume(
+  name: string,
+  volumeDb: number,
+): Promise<void> {
+  await postIngestControl('/api/obs/media-source/volume', { name, volumeDb });
+}
+
 export async function getServiceConfig(
   service: string,
 ): Promise<{ content: string; file: string }> {
