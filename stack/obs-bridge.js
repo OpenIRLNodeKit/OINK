@@ -1121,10 +1121,69 @@ function getRecordingStatus() {
 // Idempotent: the dashboard auto-starts the camera on boot and the preview
 // reads the resulting v4l2loopback device, so already-on/off is not an error.
 
+// OBS forks helpers (CEF/obs-browser, thread-pool children) that inherit every
+// open fd, the virtual-camera device included. After the output stops such a
+// child still holds v4l2loopback's single writer slot, so the next
+// StartVirtualCam fails EBUSY ("Failed to start virtual camera" in the OBS log).
+// Return the same-uid holders that cannot be the running OBS itself, so the
+// caller can kill them and retry. Upstream fix would be O_CLOEXEC on the open.
+const VCAM_DEVICE = '/dev/video0';
+
+function staleVcamHolders(procRoot = '/proc') {
+  const uid = process.getuid();
+  const holders = [];
+  for (const name of fs.readdirSync(procRoot)) {
+    if (!/^\d+$/.test(name)) continue;
+    const base = path.join(procRoot, name);
+    try {
+      if (fs.statSync(base).uid !== uid) continue;
+      // OBS itself is the legitimate writer; never kill it.
+      if (fs.readFileSync(path.join(base, 'comm'), 'utf8').trim() === 'obs') continue;
+      for (const fd of fs.readdirSync(path.join(base, 'fd'))) {
+        if (fs.readlinkSync(path.join(base, 'fd', fd)) === VCAM_DEVICE) {
+          holders.push(Number(name));
+          break;
+        }
+      }
+    } catch {
+      // Process exited or fd closed mid-scan.
+    }
+  }
+  return holders;
+}
+
 async function _startVirtualCam(req) {
-  const status = await req('GetVirtualCamStatus');
-  if (status.outputActive) return { outputActive: true };
-  await req('StartVirtualCam');
+  const isActive = async () => (await req('GetVirtualCamStatus')).outputActive;
+  if (await isActive()) return { outputActive: true };
+  let startError = null;
+  try {
+    await req('StartVirtualCam');
+  } catch (e) {
+    startError = e;
+  }
+  if (await isActive()) return { outputActive: true };
+  const stale = staleVcamHolders();
+  if (stale.length === 0) {
+    throw startError || new Error('OBS virtual camera did not start');
+  }
+  for (const pid of stale) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Already gone.
+    }
+  }
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  // obs-websocket can answer 500 while the output is still activating; the
+  // status check below is the source of truth.
+  try {
+    await req('StartVirtualCam');
+  } catch {
+    // Ignored: verified via GetVirtualCamStatus.
+  }
+  if (!(await isActive())) {
+    throw new Error('OBS virtual camera blocked by a stray /dev/video0 holder');
+  }
   return { outputActive: true };
 }
 
@@ -1377,4 +1436,5 @@ module.exports = {
   getRecordingStatus,
   startVirtualCam,
   stopVirtualCam,
+  staleVcamHolders,
 };
