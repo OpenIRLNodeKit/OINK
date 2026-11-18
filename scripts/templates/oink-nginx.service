@@ -14,6 +14,11 @@ User=root
 Environment=HOME=$OBS_HOME
 NoNewPrivileges=true
 WorkingDirectory=$STACK_DIR
+# A web build copied without the CSP hash step serves a blank page: the SPA
+# bootstrap is inline and nginx.conf's sha256 list goes stale. Recompute it from
+# the installed index.html before starting; `-` so a CSP problem never keeps
+# nginx down (oink-web-csp.path also fires on later build changes).
+ExecStartPre=-$OINK_LIBEXEC/refresh-web-csp.py --stack $STACK_DIR --no-reload
 ExecStart=/usr/sbin/nginx -c $STACK_DIR/nginx.conf
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always

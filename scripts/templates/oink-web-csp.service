@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 OpenIRLNodeKit contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[Unit]
+
+Description=Refresh dashboard CSP hashes after the installed web build changes
+
+
+[Service]
+
+Type=oneshot
+# Rewrites nginx.conf script-src hashes, tests the config, reloads nginx.
+ExecStart=$OINK_LIBEXEC/refresh-web-csp.py --stack $STACK_DIR

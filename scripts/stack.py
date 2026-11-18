@@ -354,6 +354,12 @@ def section3_install_web(cfg: SetupConfig) -> None:
             info(cfg, "  → Reloading oink-nginx (config changed)…")
             run(cfg, "systemctl", "reload", "oink-nginx", check=False)
         info(cfg, f"  → Copied nginx.conf (web root {web_root})")
+        # CSP refresh helper: oink-nginx's ExecStartPre and oink-web-csp.path run
+        # it so an ad-hoc web copy cannot leave stale sha256 hashes (blank page).
+        OINK_LIBEXEC.mkdir(parents=True, exist_ok=True)
+        csp_helper = OINK_LIBEXEC / "refresh-web-csp.py"
+        csp_helper.write_text(cfg.template("refresh-web-csp.py"))
+        csp_helper.chmod(0o755)
     else:
         info(cfg, f"  → Would copy {_STACK_DIR / 'nginx.conf'} (web root {web_root})")
 
@@ -726,6 +732,7 @@ def _render_unit(cfg: SetupConfig, template_name: str) -> str:
         "$OINK_USER": cfg.obs_user,
         "$OBS_HOME": str(cfg.obs_home),
         "$STACK_DIR": str(cfg.stack_dir),
+        "$OINK_LIBEXEC": str(OINK_LIBEXEC),
         "$OBS_LOG_DIR": str(cfg.obs_cfg / "logs"),
         "$OBS_ASSET_DIR": str(cfg.dep_dir),
         "$OBS_RECORDING_DIR": str(cfg.recording_dir),
@@ -736,7 +743,8 @@ def _render_unit(cfg: SetupConfig, template_name: str) -> str:
 
 
 def _unit_path(name: str) -> pathlib.Path:
-    return pathlib.Path(f"/etc/systemd/system/{name}.service")
+    suffix = "" if name.endswith((".service", ".path")) else ".service"
+    return pathlib.Path(f"/etc/systemd/system/{name}{suffix}")
 
 
 def _unit_active(cfg: SetupConfig, unit: str) -> bool:
@@ -989,6 +997,8 @@ def section5_install_stack(cfg: SetupConfig) -> None:
     # ── Units (render + write only on change) ────────────────────────────────
     units = [
         {"name": "oink-nginx", "template": "oink-nginx.service"},
+        {"name": "oink-web-csp.service", "template": "oink-web-csp.service"},
+        {"name": "oink-web-csp.path", "template": "oink-web-csp.path"},
         {"name": "oink-mediamtx", "template": "oink-mediamtx.service"},
         {"name": "oink-srtla", "template": "oink-srtla.service"},
         {"name": "oink-noalbs", "template": "oink-noalbs.service"},

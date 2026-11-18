@@ -12,6 +12,7 @@ from constants import (
     CLIENT_PORT,
     OBS_HOME,
     OBS_WS_PORT,
+    OINK_LIBEXEC,
     TUNNEL_PORT,
     VERIFY_TIMEOUT,
     VNC_PORT,
@@ -60,6 +61,8 @@ def verify(cfg: SetupConfig, state: HostState) -> Result:
     check("oink-display active", "systemctl is-active oink-display")
     check("oink-vnc active", "systemctl is-active oink-vnc")
     check("oink-obs active", "systemctl is-active oink-obs")
+    check("Dashboard CSP hashes current",
+          f"{OINK_LIBEXEC}/refresh-web-csp.py --stack {cfg.stack_dir} --check")
     check("Display :99 responding", "DISPLAY=:99 xdpyinfo >/dev/null 2>&1")
     check(f"OBS websocket on :{OBS_WS_PORT}", f"ss -ltn | grep -q ':{OBS_WS_PORT}'")
     check(f"x11vnc on :{VNC_PORT}", f"ss -ltn | grep -q ':{VNC_PORT} '")

@@ -61,6 +61,8 @@ from process import run
 SYSTEMD_UNITS = [
     "oink-display", "oink-obs", "oink-firewall", "oink-vnc", "oink-guac",
     "oink-nginx", "oink-mediamtx", "oink-srtla", "oink-noalbs", "oink-api",
+    # CSP guard: the .path watcher stays enabled after uninstall if left out.
+    "oink-web-csp.service", "oink-web-csp.path",
 ]
 BIN_SCRIPTS = [
     "/usr/local/bin/oink",
@@ -102,13 +104,14 @@ def cleanup_main(cfg: SetupConfig) -> int:
     # ── Systemd units ─────────────────────────────────────────────────────────
     info(cfg, "Removing OINK systemd services…")
     for unit in SYSTEMD_UNITS:
-        unit_file = pathlib.Path(f"/etc/systemd/system/{unit}.service")
+        suffix = "" if unit.endswith((".service", ".path")) else ".service"
+        unit_file = pathlib.Path(f"/etc/systemd/system/{unit}{suffix}")
         if not (cfg.dry_run or unit_file.exists()):
-            info(cfg, f"  ⊘ {unit}.service (not found)")
+            info(cfg, f"  ⊘ {unit}{suffix} (not found)")
             continue
         run(cfg, "systemctl", "stop", unit, check=False)
         run(cfg, "systemctl", "disable", unit, check=False)
-        _rm_path(cfg, unit_file, f"{unit}.service")
+        _rm_path(cfg, unit_file, f"{unit}{suffix}")
     run(cfg, "systemctl", "daemon-reload")
     run(cfg, "systemctl", "reset-failed", check=False)
     # nftables table the port guard creates (ExecStop removes it on stop; this

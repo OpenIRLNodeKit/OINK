@@ -13,9 +13,9 @@ from models import HostState
 from verify import _sweep_stray_windows
 from verify import verify as verify_fn
 
-# Every check (6 base + 5 guac) invokes verify.wait_check once.
+# Every check (7 base + 5 guac) invokes verify.wait_check once.
 
-BASE_CHECK_COUNT = 6
+BASE_CHECK_COUNT = 7
 GUAC_CHECK_COUNT = 5
 TOTAL_CHECKS = BASE_CHECK_COUNT + GUAC_CHECK_COUNT
 

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 OpenIRLNodeKit contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[Unit]
+
+Description=Watch the installed dashboard build for CSP-relevant changes
+
+
+[Path]
+
+# Directory watch catches rsync/replace (new inode); the file watch catches a
+# plain in-place overwrite. Both fire oink-web-csp.service, which is idempotent.
+PathChanged=$STACK_DIR/web/build/client
+PathModified=$STACK_DIR/web/build/client/index.html
+Unit=oink-web-csp.service
+
+
+[Install]
+
+WantedBy=multi-user.target
