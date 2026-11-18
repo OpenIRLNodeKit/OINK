@@ -65,3 +65,15 @@ test('readSettings tolerates a corrupt file', () => {
   assert.strictEqual(s.welcomeComplete, false);
   assert.strictEqual(s.twitchChannel, '');
 });
+
+test('drop-protection autostart defaults off and persists without clobbering', () => {
+  const dir = tmpDir();
+  assert.strictEqual(settings.readSettings(dir).noalbsAutostart, false);
+  settings.ensureSettings(dir, { twitchChannel: 'castle_' });
+  settings.setNoalbsAutostart(dir, true);
+  const s = settings.readSettings(dir);
+  assert.strictEqual(s.noalbsAutostart, true);
+  assert.strictEqual(s.twitchChannel, 'castle_');
+  settings.setNoalbsAutostart(dir, false);
+  assert.strictEqual(settings.readSettings(dir).noalbsAutostart, false);
+});

@@ -57,6 +57,9 @@ function defaults(seed = {}) {
     // quality as "already provided" only when true — OBS always holds *some*
     // video settings, so live state can't tell a chosen preset from the default.
     presetProvided: seed.presetProvided === true,
+    // Desired run-state of stream drop protection (oink-noalbs). The unit is
+    // never enabled at boot; oink-api starts it on startup when this is true.
+    noalbsAutostart: false,
   };
 }
 
@@ -70,6 +73,7 @@ function readSettings(stackDir) {
         twitchChannel:
           typeof data.twitchChannel === 'string' ? data.twitchChannel : '',
         presetProvided: data.presetProvided === true,
+        noalbsAutostart: data.noalbsAutostart === true,
       };
     }
   } catch {
@@ -98,6 +102,13 @@ function writeSettings(stackDir, state) {
   return state;
 }
 
+// Record the desired drop-protection run-state without touching other keys.
+function setNoalbsAutostart(stackDir, enabled) {
+  const next = readSettings(stackDir);
+  next.noalbsAutostart = enabled === true;
+  return writeSettings(stackDir, next);
+}
+
 module.exports = {
   CHANNEL_RE,
   VIDEO_PRESETS,
@@ -107,4 +118,5 @@ module.exports = {
   readSettings,
   ensureSettings,
   writeSettings,
+  setNoalbsAutostart,
 };

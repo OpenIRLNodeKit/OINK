@@ -18,7 +18,7 @@
  */
 
 const http = require('http');
-const { execFileSync, spawn } = require('child_process');
+const { execFile, execFileSync, spawn } = require('child_process');
 const { WebSocket, WebSocketServer } = require('ws');
 const fs = require('fs');
 const os = require('os');
@@ -531,6 +531,12 @@ const server = http.createServer(async (req, res) => {
       // statsUrl up to date before it (re)starts.
       if (name === 'noalbs' && action !== 'stop') {
         ingest.setNoalbsMain(STACK_DIR, ingest.readProfileState(STACK_DIR).main);
+      }
+      // Persist desired run-state so oink-api restores it after a reboot.
+      // shortcut: intent-first, a failed start retries on next boot; upgrade if
+      // partial failures need rollback.
+      if (name === 'noalbs' && action !== 'restart') {
+        dashboardSettings.setNoalbsAutostart(STACK_DIR, action === 'start');
       }
       systemctl(action, unit, { timeout: 30000 });
       auditReq(user, `service ${action} ${name}`);
@@ -2515,4 +2521,12 @@ server.listen(PORT, API_BIND_HOST, () => {
   console.log(`[log-server] Listening on ${API_BIND_HOST}:${PORT}`);
   seedStreamConfigFromEnv();
   seedDashboardFromEnv();
+  // The drop-protection unit is never enabled at boot; the dashboard toggle
+  // only records intent, so this reconcile is what restores it after a reboot.
+  if (dashboardSettings.readSettings(STACK_DIR).noalbsAutostart && !isUnitActive('oink-noalbs')) {
+    execFile('systemctl', ['start', 'oink-noalbs'], { timeout: 30000 }, (e) => {
+      if (e) console.log(`[log-server] noalbs autostart failed: ${e.message}`);
+      else console.log('[log-server] started oink-noalbs (drop protection autostart)');
+    });
+  }
 });

@@ -1019,19 +1019,16 @@ def section5_install_stack(cfg: SetupConfig) -> None:
     # ── Enable + converge ────────────────────────────────────────────────────
     # oink-noalbs = "stream drop protection": installed but OFF by default. It is
     # never enabled, so it does not auto-start on boot; the dashboard toggle
-    # (start/stop via the polkit rule) turns it on per session. The stack phase
-    # converges it back to disabled+stopped so re-runs reset to the default.
+    # (start/stop via the polkit rule) turns it on per session. Its run-state is
+    # dashboard-owned and persisted in dashboard.json, so a re-run only disables
+    # boot start and must not stop a running instance.
     DORMANT_UNITS = {"oink-noalbs"}
 
     for spec in units:
         name = spec["name"]
         if name in DORMANT_UNITS:
             run(cfg, "systemctl", "disable", name, check=False)
-            if _unit_active(cfg, name):
-                info(cfg, f"  → Stopping {name} (off by default; dashboard toggle enables)")
-                run(cfg, "systemctl", "stop", name, check=False)
-            else:
-                info(cfg, f"  → {name} installed but off (dashboard toggle enables)")
+            info(cfg, f"  → {name} installed but not enabled at boot (dashboard owns run-state)")
             continue
         run(cfg, "systemctl", "enable", name, check=False)
         if _unit_active(cfg, name):
