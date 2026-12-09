@@ -53,6 +53,13 @@ from obs_profile import (
 from process import apt_get, node_semver, run, run_ok, wait_port
 
 
+def install_cli_symlink() -> None:
+    """Put `oink` on PATH (idempotent; also called before any phase can bail)."""
+    OINK_CLI.parent.mkdir(parents=True, exist_ok=True)
+    OINK_CLI.unlink(missing_ok=True)
+    OINK_CLI.symlink_to(BASE_DIR.parent / "oink.py")
+
+
 def _nvidia_display_devices() -> list[pathlib.Path]:
     """PCI devices that are NVIDIA display controllers."""
     found = []
@@ -77,11 +84,17 @@ def _nvidia_driver_installed(cfg: SetupConfig) -> bool:
 
 
 def _nvidia_utils_version(cfg: SetupConfig) -> str | None:
-    """Installed nvidia-utils major version, e.g. "580" (LIB version match)."""
+    """Installed nvidia-utils version, e.g. "580" or "595-server"."""
     r = run(cfg, "dpkg-query", "-W", "-f=${Package}\n", "nvidia-utils-*",
             check=False, capture=True)
-    versions = re.findall(r"^nvidia-utils-(\d+)$", r.stdout or "", re.MULTILINE)
-    return max(versions, key=int) if versions else None
+    versions = re.findall(r"^nvidia-utils-(\d+(?:-server)?)$", r.stdout or "",
+                          re.MULTILINE)
+    return max(versions, key=lambda v: int(v.split("-")[0])) if versions else None
+
+
+def _nvidia_userspace_installed() -> bool:
+    """True when the full driver stack is present, not just the kernel module."""
+    return bool(shutil.which("nvidia-smi"))
 
 
 def _nvidia_pci_bus_id() -> str | None:
@@ -302,7 +315,8 @@ def section_nvidia_driver(cfg: SetupConfig, state: HostState) -> Result:
         return Result(True, "no NVIDIA GPU")
 
     dummy_conf = pathlib.Path("/etc/X11/xorg.conf.d/10-oink-dummy.conf")
-    if _nvidia_driver_installed(cfg):
+    driver_loaded = _nvidia_driver_installed(cfg)
+    if driver_loaded and _nvidia_userspace_installed():
         info(cfg, "  → proprietary NVIDIA driver already loaded")
         # A box that ran the old software path has a "done" dummy phase; drop it
         # so §2 rewrites the display config for the GPU on this run.
@@ -310,17 +324,23 @@ def section_nvidia_driver(cfg: SetupConfig, state: HostState) -> Result:
             state.completed_phases.discard(Phase.DUMMY_DISPLAY)
         return Result(True, "NVIDIA driver already installed")
 
-    info(cfg, "  → NVIDIA GPU detected; OBS will render and encode on it")
-    if not confirm(
-        cfg, "Install the proprietary NVIDIA driver (ubuntu-drivers) and the NVENC runtime?"
-    ):
-        info(cfg, "  → skipped; OBS will keep using software rendering")
-        return Result(True, "NVIDIA driver install skipped by user")
+    if driver_loaded:
+        # Headless-only installs load the kernel module but ship no nvidia-smi,
+        # Xorg module or GL/NVENC userspace — repair without re-asking.
+        info(cfg, "  → driver loaded but userspace missing; installing the full stack")
+    else:
+        info(cfg, "  → NVIDIA GPU detected; OBS will render and encode on it")
+        if not confirm(
+            cfg, "Install the proprietary NVIDIA driver (ubuntu-drivers) and the NVENC runtime?"
+        ):
+            info(cfg, "  → skipped; OBS will keep using software rendering")
+            return Result(True, "NVIDIA driver install skipped by user")
 
     if not run_ok(cfg, "command", "-v", "ubuntu-drivers"):
         apt_get(cfg, "install", "-y", "ubuntu-drivers-common")
     apt_get(cfg, "update")
-    run(cfg, "ubuntu-drivers", "install", "--gpgpu")
+    # No --gpgpu: that metapackage omits the Xorg driver, nvidia-smi and GL/NVENC.
+    run(cfg, "ubuntu-drivers", "install")
 
     # NVENC runtime is a separate package from the driver.
     version = _nvidia_utils_version(cfg)
@@ -783,8 +803,7 @@ def section_oink_obs(cfg: SetupConfig, state: HostState) -> Result:
         pathlib.Path(OINK_LIBEXEC / "oink-pin-recordings.sh").write_text(cfg.template("oink-pin-recordings.sh"))
         os.chmod(OINK_LIBEXEC / "oink-pin-recordings.sh", 0o755)
         # `oink` on PATH → the repo's oink.py (run as root; works from any cwd).
-        OINK_CLI.unlink(missing_ok=True)
-        OINK_CLI.symlink_to(BASE_DIR.parent / "oink.py")
+        install_cli_symlink()
         # Loopback-only port guard: obs-websocket listens on 0.0.0.0:4455 with no
         # bind-address option, so block public inbound via a small nftables unit.
         fw_script = OINK_LIBEXEC / "oink-firewall.sh"

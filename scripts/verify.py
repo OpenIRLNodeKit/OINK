@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import time
 
@@ -68,10 +69,18 @@ def verify(cfg: SetupConfig, state: HostState) -> Result:
     check(f"x11vnc on :{VNC_PORT}", f"ss -ltn | grep -q ':{VNC_PORT} '")
 
     if os.path.exists("/dev/nvidia0"):
-        check("NVIDIA driver loaded", "nvidia-smi -L")
-        check("OBS rendering on NVIDIA",
-              f'grep -q "Loading up OpenGL on adapter NVIDIA" '
-              f'"$(ls -t {OBS_HOME}/.config/obs-studio/logs/*.txt | head -1)"')
+        # A headless-only install (ubuntu-drivers --gpgpu) loads the module but
+        # ships no nvidia-smi/GL/NVENC userspace — fail at once with the fix.
+        if shutil.which("nvidia-smi"):
+            check("NVIDIA driver loaded", "nvidia-smi -L")
+            check("OBS rendering on NVIDIA",
+                  f'grep -q "Loading up OpenGL on adapter NVIDIA" '
+                  f'"$(ls -t {OBS_HOME}/.config/obs-studio/logs/*.txt | head -1)"')
+        else:
+            warn(cfg, "  NVIDIA kernel driver loaded but userspace is missing "
+                      "(no nvidia-smi) — install the full nvidia-driver-<version> "
+                      "package, e.g. nvidia-driver-595-server")
+            results.append(("NVIDIA driver userspace (nvidia-smi)", False))
 
     check("guacd active", "systemctl is-active guacd")
     check("oink-guac active", "systemctl is-active oink-guac")

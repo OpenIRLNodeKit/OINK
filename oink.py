@@ -66,12 +66,13 @@ from constants import (
     TAR_PKGS,
     VERTICAL_SCENE_COLLECTION,
 )
-from logui import bail, info
+from logui import bail, info, warn
 from models import HostState, Phase, Result, SetupConfig
 from obs_profile import plugin_matches, section_obs_vertical
 from process import run_ok
 from sections import (
     _confirm_dedicated_box,
+    install_cli_symlink,
     section_aitum_plugins,
     section_base_packages,
     section_dummy_display,
@@ -300,6 +301,11 @@ def _run_host_phase(args) -> None:
 
     # ── Run sections ──────────────────────────────────────────────────────────
     dry_run = cfg.dry_run
+    if not dry_run:
+        try:
+            install_cli_symlink()
+        except OSError as exc:
+            warn(cfg, f"  → could not install /usr/local/bin/oink: {exc}")
     if dry_run:
         # Dry-run always shows the full flow and never writes state.
         state = HostState()

@@ -1126,6 +1126,7 @@ def test_nvidia_driver_loads_in_place_without_reboot(tmp_path, cfg, monkeypatch)
     monkeypatch.setattr(sections, "_nvidia_display_devices",
                         lambda: [pathlib.Path("/devices/fake")])
     monkeypatch.setattr(sections, "_nvidia_driver_installed", lambda c_: next(loaded))
+    monkeypatch.setattr(sections, "_nvidia_userspace_installed", lambda: False)
     monkeypatch.setattr(sections, "_nvidia_utils_version", lambda c_: "580")
     monkeypatch.setattr(sections, "confirm", lambda *a, **k: True)
     monkeypatch.setattr(sections, "run_ok", lambda *a, **k: True)
@@ -1155,3 +1156,85 @@ def test_nvidia_driver_falls_back_to_reboot_marker(tmp_path, cfg, monkeypatch):
 
     assert sections.section_nvidia_driver(cfg, HostState()).success
     assert marker.exists()
+
+
+def test_nvidia_driver_installs_full_stack_not_gpgpu(tmp_path, cfg, monkeypatch):
+    """Ubuntu --gpgpu is headless-only (no Xorg module, nvidia-smi, GL/NVENC)."""
+    calls = []
+    monkeypatch.setattr(sections, "REBOOT_MARKER", tmp_path / "reboot-required")
+    monkeypatch.setattr(sections, "_nvidia_display_devices",
+                        lambda: [pathlib.Path("/devices/fake")])
+    monkeypatch.setattr(sections, "_nvidia_driver_installed", lambda c_: False)
+    monkeypatch.setattr(sections, "_nvidia_utils_version", lambda c_: "595-server")
+    monkeypatch.setattr(sections, "confirm", lambda *a, **k: True)
+    monkeypatch.setattr(sections, "run_ok", lambda *a, **k: True)
+    monkeypatch.setattr(sections, "run", lambda *a, **k: calls.append(a) or _completed(0))
+    monkeypatch.setattr(sections, "apt_get", lambda *a, **k: None)
+    monkeypatch.setattr(sections, "info", lambda *a, **k: None)
+    monkeypatch.setattr(sections, "warn", lambda *a, **k: None)
+
+    assert sections.section_nvidia_driver(cfg, HostState()).success
+    driver_calls = [c for c in calls if c[1] == "ubuntu-drivers"]
+    assert driver_calls and driver_calls[0][2] == "install"
+    assert "--gpgpu" not in driver_calls[0]
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected"),
+    [
+        ("nvidia-utils-580\n", "580"),
+        ("nvidia-utils-595-server\n", "595-server"),
+        ("nvidia-utils-620\nnvidia-utils-595-server\n", "620"),
+        ("", None),
+    ],
+)
+def test_nvidia_utils_version_parsing(cfg, monkeypatch, stdout, expected):
+    monkeypatch.setattr(sections, "run",
+                        lambda *a, **k: type("R", (), {"stdout": stdout})())
+    assert sections._nvidia_utils_version(cfg) == expected
+
+
+def test_nvidia_driver_repairs_headless_only_install(tmp_path, cfg, monkeypatch):
+    """Module loaded but no nvidia-smi/Xorg -> reinstall, without re-asking."""
+    calls = []
+    confirmed = []
+    monkeypatch.setattr(sections, "REBOOT_MARKER", tmp_path / "reboot-required")
+    monkeypatch.setattr(sections, "_nvidia_display_devices",
+                        lambda: [pathlib.Path("/devices/fake")])
+    monkeypatch.setattr(sections, "_nvidia_driver_installed", lambda c_: True)
+    monkeypatch.setattr(sections, "_nvidia_userspace_installed", lambda: False)
+    monkeypatch.setattr(sections, "_nvidia_utils_version", lambda c_: "595-server")
+    monkeypatch.setattr(sections, "confirm", lambda *a, **k: confirmed.append(a) or True)
+    monkeypatch.setattr(sections, "run_ok", lambda *a, **k: True)
+    monkeypatch.setattr(sections, "run", lambda *a, **k: calls.append(a) or _completed(0))
+    monkeypatch.setattr(sections, "apt_get", lambda *a, **k: None)
+    monkeypatch.setattr(sections, "info", lambda *a, **k: None)
+    monkeypatch.setattr(sections, "warn", lambda *a, **k: None)
+
+    assert sections.section_nvidia_driver(cfg, HostState()).success
+    assert any(c[1] == "ubuntu-drivers" for c in calls)
+    assert confirmed == []
+
+
+def test_nvidia_driver_skips_when_full_stack_present(tmp_path, cfg, monkeypatch):
+    """Everything present -> no apt work at all."""
+    calls = []
+    monkeypatch.setattr(sections, "REBOOT_MARKER", tmp_path / "reboot-required")
+    monkeypatch.setattr(sections, "_nvidia_display_devices",
+                        lambda: [pathlib.Path("/devices/fake")])
+    monkeypatch.setattr(sections, "_nvidia_driver_installed", lambda c_: True)
+    monkeypatch.setattr(sections, "_nvidia_userspace_installed", lambda: True)
+    monkeypatch.setattr(sections, "run", lambda *a, **k: calls.append(a) or _completed(0))
+    monkeypatch.setattr(sections, "info", lambda *a, **k: None)
+
+    assert sections.section_nvidia_driver(cfg, HostState()).success
+    assert calls == []
+
+
+def test_install_cli_symlink_is_idempotent(tmp_path, monkeypatch):
+    target = tmp_path / "bin" / "oink"
+    monkeypatch.setattr(sections, "OINK_CLI", target)
+    sections.install_cli_symlink()
+    sections.install_cli_symlink()
+    assert target.is_symlink()
+    assert target.resolve().name == "oink.py"

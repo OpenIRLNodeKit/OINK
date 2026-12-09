@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 
 import pytest
@@ -71,6 +72,48 @@ def test_verify_bad_hostname_still_ok(monkeypatch, cfg):
     monkeypatch.setattr(verify, "_sweep_stray_windows", lambda c: None)
     res = verify_fn(cfg, HostState())
     assert res.success is True
+
+
+# ── NVIDIA userspace gate ────────────────────────────────────────────────────
+
+def test_verify_nvidia_userspace_missing_fails_fast(monkeypatch, cfg):
+    """Module loaded but no nvidia-smi/Xorg -> fail without polling nvidia-smi."""
+    real_exists = os.path.exists
+    monkeypatch.setattr(
+        verify.os.path, "exists",
+        lambda p: p == "/dev/nvidia0" or real_exists(p),
+    )
+    monkeypatch.setattr(verify.shutil, "which", lambda _name: None)
+    fake_wait, calls = _wait_stub([True] * TOTAL_CHECKS)
+    monkeypatch.setattr(verify, "wait_check", fake_wait)
+    _patch_env(monkeypatch)
+    monkeypatch.setattr(verify, "_sweep_stray_windows", lambda c: None)
+    warned = []
+    monkeypatch.setattr(verify, "warn", lambda *a, **kw: warned.append(a))
+
+    res = verify_fn(cfg, HostState())
+    assert res.success is False
+    assert len(calls) == TOTAL_CHECKS  # both NVIDIA checks skipped, no poll
+    assert not any("nvidia-smi" in cmd for _, cmd in calls)
+    assert any("userspace" in "".join(str(x) for x in w) for w in warned)
+
+
+def test_verify_nvidia_full_stack_keeps_checks(monkeypatch, cfg):
+    """Full stack present -> both NVIDIA checks still run through wait_check."""
+    real_exists = os.path.exists
+    monkeypatch.setattr(
+        verify.os.path, "exists",
+        lambda p: p == "/dev/nvidia0" or real_exists(p),
+    )
+    monkeypatch.setattr(verify.shutil, "which", lambda _name: "/usr/bin/nvidia-smi")
+    fake_wait, calls = _wait_stub([True] * (TOTAL_CHECKS + 2))
+    monkeypatch.setattr(verify, "wait_check", fake_wait)
+    _patch_env(monkeypatch)
+    monkeypatch.setattr(verify, "_sweep_stray_windows", lambda c: None)
+
+    res = verify_fn(cfg, HostState())
+    assert res.success is True
+    assert any("nvidia-smi" in cmd for _, cmd in calls)
 
 
 # ── _sweep_stray_windows ─────────────────────────────────────────────────────
