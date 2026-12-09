@@ -990,6 +990,8 @@ def test_software_gl_only_forced_without_nvidia_driver(cfg):
     assert "$NVIDIA_BUSID" in nvidia
     assert 'Modes "1920x1080_60"' in nvidia
     assert "Virtual 1920 1080" in nvidia
+    # Xorg only finds Ubuntu's nvidia module via this path (see 210: no nvidia-drm).
+    assert "nvidia/xorg,/usr/lib/xorg/modules" in nvidia
 
 def test_scenes_default_output_1080p30(cfg):
     """The scenes helper converges the profile onto the dashboard's 1080p30

@@ -72,6 +72,7 @@ from obs_profile import plugin_matches, section_obs_vertical
 from process import run_ok
 from sections import (
     _confirm_dedicated_box,
+    _load_v4l2loopback,
     install_cli_symlink,
     section_aitum_plugins,
     section_base_packages,
@@ -284,6 +285,54 @@ def _load_env_file(path: pathlib.Path) -> list[str]:
     return loaded
 
 
+OINK_PY = pathlib.Path(__file__).resolve()
+# Resume units installed when setup must reboot to load the NVIDIA module. The
+# timer (not the service) is enabled: a service WantedBy=multi-user.target runs
+# inside the boot transaction, and setup's own `systemctl enable --now oink-obs`
+# then deadlocks against it. A timer fires after boot, off the transaction.
+RESUME_UNIT = pathlib.Path("/etc/systemd/system/oink-resume.service")
+RESUME_TIMER = pathlib.Path("/etc/systemd/system/oink-resume.timer")
+
+
+def _install_resume_unit(cfg: SetupConfig) -> None:
+    if cfg.dry_run:
+        return
+    # Keep the cloud-init config across the reboot: `-c` is argv-only, so a bare
+    # `setup` would silently ignore OINK_* settings like the admin password.
+    conf = OINK_PY.parent / "oink.conf"
+    up = f"-c {conf} setup" if conf.is_file() else "setup"
+    RESUME_UNIT.write_text(f"""[Unit]
+Description=OpenIRLNodeKit setup resume after required reboot
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists={REBOOT_MARKER}
+
+[Service]
+Type=oneshot
+TimeoutStartSec=3600
+Environment=DEBIAN_FRONTEND=noninteractive
+Environment=NEEDRESTART_MODE=a
+ExecStart={sys.executable} {OINK_PY} {up} -y --force
+ExecStartPost=-/bin/systemctl disable oink-resume.timer
+ExecStartPost=-/bin/systemctl disable oink-resume.service
+ExecStartPost=-/bin/rm -f {REBOOT_MARKER}
+""")
+    RESUME_TIMER.write_text("""[Unit]
+Description=Resume OpenIRLNodeKit setup after the NVIDIA driver reboot
+
+[Timer]
+OnBootSec=30s
+Unit=oink-resume.service
+
+[Install]
+WantedBy=timers.target
+""")
+    run_ok(cfg, "systemctl", "daemon-reload")
+    # Older builds enabled the service directly; that deadlocks boot, undo it.
+    run_ok(cfg, "systemctl", "disable", "oink-resume.service", check=False)
+    run_ok(cfg, "systemctl", "enable", "oink-resume.timer")
+
+
 def _run_host_phase(args) -> None:
     """Host phase of `oink setup`: OBS/display/VNC/Guacamole (12 sections)."""
     cfg = SetupConfig.from_args(args)
@@ -345,10 +394,16 @@ def _run_host_phase(args) -> None:
             state.save()
         print(f"  → {phase.display_name} done in {int(time.time() - t0)}s")
         if not dry_run and REBOOT_MARKER.exists():
+            _install_resume_unit(cfg)
             print()
-            info(cfg, "  NVIDIA driver installed. Reboot, then rerun to finish setup:")
-            info(cfg, "    sudo oink setup")
+            info(cfg, "  NVIDIA driver installed. Reboot to finish — setup resumes automatically:")
+            info(cfg, "    sudo reboot")
             raise SystemExit(0)
+
+    # §1 installed the kernel that only boots after the NVIDIA reboot, so its
+    # skip above can miss modules-extra for the running kernel (no videodev →
+    # no v4l2loopback → no virtual camera). Cheap and idempotent: re-check here.
+    _load_v4l2loopback(cfg)
 
     # ── Verification ──────────────────────────────────────────────────────────
     if dry_run:
@@ -360,6 +415,10 @@ def _run_host_phase(args) -> None:
         result = verify(cfg, state)
         if not result.success:
             raise SystemExit(1)
+        # No marker here means no reboot is pending: drop any stale resume timer
+        # (a resumed or manual run must not leave it enabled forever).
+        if not REBOOT_MARKER.exists():
+            run_ok(cfg, "systemctl", "disable", "--now", "oink-resume.timer")
 
 
 def cmd_setup(args) -> None:

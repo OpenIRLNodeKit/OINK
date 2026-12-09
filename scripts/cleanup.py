@@ -61,6 +61,8 @@ from process import run
 SYSTEMD_UNITS = [
     "oink-display", "oink-obs", "oink-firewall", "oink-vnc", "oink-guac",
     "oink-nginx", "oink-mediamtx", "oink-srtla", "oink-noalbs", "oink-api",
+    # Re-runs setup after the NVIDIA reboot; must not survive an uninstall.
+    "oink-resume.service", "oink-resume.timer",
     # CSP guard: the .path watcher stays enabled after uninstall if left out.
     "oink-web-csp.service", "oink-web-csp.path",
 ]

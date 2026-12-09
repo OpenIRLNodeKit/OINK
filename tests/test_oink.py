@@ -4,9 +4,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import pathlib
 import subprocess
 import sys
+from argparse import Namespace
 
 import pytest
 
@@ -171,3 +173,83 @@ def test_host_state_round_trips_phase_fingerprints(tmp_path, monkeypatch):
     loaded = HostState.load()
     assert loaded.completed_phases == {Phase.OBS_GOLDEN}
     assert loaded.phase_fingerprints == {"obs_golden": "abc123"}
+
+
+def _resume_unit(tmp_path, monkeypatch, cfg):
+    unit = tmp_path / "oink-resume.service"
+    timer = tmp_path / "oink-resume.timer"
+    monkeypatch.setattr(oink, "RESUME_UNIT", unit)
+    monkeypatch.setattr(oink, "RESUME_TIMER", timer)
+    calls = []
+    monkeypatch.setattr(oink, "run_ok", lambda *a, **k: calls.append(a) or True)
+    oink._install_resume_unit(cfg)
+    return unit, timer, calls
+
+
+def test_install_resume_unit_reruns_setup_on_boot(tmp_path, monkeypatch, cfg):
+    """NVIDIA reboot must continue the install without a manual `oink setup`."""
+    unit, timer, calls = _resume_unit(tmp_path, monkeypatch, cfg)
+    text = unit.read_text()
+    assert f"ConditionPathExists={oink.REBOOT_MARKER}" in text
+    assert f"ExecStart={sys.executable} {oink.OINK_PY} setup -y --force" in text
+    # Bounded, not 0: a hung setup must fail instead of blocking the timer unit.
+    assert "TimeoutStartSec=3600" in text
+    # Disabled + marker cleared in both success and failure, so no reboot loop.
+    assert "disable oink-resume.timer" in text
+    assert "disable oink-resume.service" in text
+    assert f"rm -f {oink.REBOOT_MARKER}" in text
+    # Fires after boot instead of running in the boot transaction.
+    assert "OnBootSec=30s" in timer.read_text()
+    enabled = [c for c in calls if c[2] == "enable"]
+    assert enabled == [(cfg, "systemctl", "enable", "oink-resume.timer")]
+
+
+def test_resume_unit_keeps_the_cloud_init_config(tmp_path, monkeypatch, cfg):
+    """-c is argv-only, so the resumed run must pass it or OINK_* is lost."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.setattr(oink, "OINK_PY", repo / "oink.py")
+    (repo / "oink.conf").write_text("export OINK_OBS_USER=obsuser\n")
+    unit, _timer, _calls = _resume_unit(tmp_path, monkeypatch, cfg)
+    assert f"-c {repo / 'oink.conf'} setup -y --force" in unit.read_text()
+
+
+def test_install_resume_unit_skips_dry_run(tmp_path, monkeypatch, cfg):
+    unit, timer, calls = _resume_unit(
+        tmp_path, monkeypatch, dataclasses.replace(cfg, dry_run=True))
+    assert not unit.exists() and not timer.exists()
+    assert calls == []
+
+
+def test_cloud_init_bootstrap_checks_the_real_reboot_marker():
+    """Bootstrap must test the marker setup actually writes (STATE_DIR lives in
+    scripts/); a drifted path silently disables the automatic reboot."""
+    text = (pathlib.Path(__file__).resolve().parent.parent / "cloud-init.example.yaml").read_text()
+    marker = oink.REBOOT_MARKER.relative_to(oink.OINK_PY.parent)
+    assert f"/opt/OpenIRLNodeKit/{marker}" in text
+    assert "-c /opt/OpenIRLNodeKit/oink.conf setup -y --force" in text
+
+
+def test_host_phase_rechecks_v4l2_after_every_phase_is_skipped(monkeypatch, cfg):
+    """§1 installs the kernel that only boots after the NVIDIA reboot; the
+    resumed run skips §1, so it must still fix modules-extra for the running
+    kernel (no videodev → no v4l2loopback → no OBS virtual camera)."""
+    calls = []
+    monkeypatch.setattr(oink.SetupConfig, "from_args",
+                        classmethod(lambda cls, args: cfg))
+    monkeypatch.setattr(oink.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(oink, "_distro_supported", lambda *a: True)
+    monkeypatch.setattr(oink, "install_cli_symlink", lambda: None)
+    monkeypatch.setattr(oink.HostState, "load",
+                        classmethod(lambda cls: oink.HostState()))
+    monkeypatch.setattr(oink, "_confirm_dedicated_box", lambda c: None)
+    monkeypatch.setattr(oink, "PHASE_SECTIONS", [])
+    monkeypatch.setattr(oink, "_load_v4l2loopback", lambda c: calls.append(c))
+    monkeypatch.setattr(oink, "verify", lambda c, s: oink.Result(True))
+    monkeypatch.setattr(oink, "REBOOT_MARKER",
+                        pathlib.Path("/nonexistent/reboot-required"))
+    ran = []
+    monkeypatch.setattr(oink, "run_ok", lambda *a, **k: ran.append(a) or True)
+    oink._run_host_phase(Namespace())
+    assert calls == [cfg]
+    assert ran == [(cfg, "systemctl", "disable", "--now", "oink-resume.timer")]

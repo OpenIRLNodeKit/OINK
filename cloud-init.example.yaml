@@ -2,25 +2,46 @@
 # Example cloud-init user-data for an unattended OpenIRLNodeKit install.
 
 write_files:
-  - path: /tmp/oink-setup.sh
-    owner: ubuntu:ubuntu
+  # No `owner:` here: write_files runs before cloud-init creates the login
+  # user, and chowning to it fails the whole module (conf file never written).
+  - path: /usr/local/sbin/oink-bootstrap.sh
     permissions: '0700'
     content: |
       #!/usr/bin/env bash
       set -euo pipefail
+      # apt must not open a TUI: cloud-init runs without a terminal (pending
+      # kernel-upgrade prompt otherwise aborts the debconf frontend).
+      export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 
-      # Clone into an empty directory.
-      sudo git clone https://github.com/OpenIRLNodeKit/OINK /opt/OpenIRLNodeKit
+      # runcmd fires right after the apt stage, where needrestart restarts
+      # systemd-resolved — DNS can be down for a few seconds. Wait for it.
+      for _ in $(seq 1 20); do
+        getent hosts github.com >/dev/null 2>&1 && break
+        sleep 3
+      done
+      getent hosts github.com >/dev/null 2>&1 || { echo "oink: no DNS after 60s" >&2; exit 1; }
 
-      # Move the config into the repo and lock it down.
-      sudo mv /tmp/oink.conf /opt/OpenIRLNodeKit/oink.conf
-      sudo chmod 600 /opt/OpenIRLNodeKit/oink.conf
+      # Clone into an empty directory; skip if a retry already got it.
+      if [ ! -d /opt/OpenIRLNodeKit/.git ]; then
+        git clone --depth 1 https://github.com/OpenIRLNodeKit/OINK /opt/OpenIRLNodeKit
+      fi
+
+      # Move the config into the repo and lock it down (keep an edited copy).
+      if [ ! -f /opt/OpenIRLNodeKit/oink.conf ]; then
+        install -m 600 /etc/oink/oink.conf /opt/OpenIRLNodeKit/oink.conf
+      fi
+      chmod 600 /opt/OpenIRLNodeKit/oink.conf
 
       # Install: host phase + native stack, non-interactive.
-      sudo python3 /opt/OpenIRLNodeKit/oink.py -c /opt/OpenIRLNodeKit/oink.conf setup -y --force
+      python3 /opt/OpenIRLNodeKit/oink.py -c /opt/OpenIRLNodeKit/oink.conf setup -y --force
 
-  - path: /tmp/oink.conf
-    owner: root:root
+      # NVIDIA driver needs a reboot to load: setup installed oink-resume.timer,
+      # which continues the install automatically on the next boot.
+      if [ -f /opt/OpenIRLNodeKit/scripts/state/reboot-required ]; then
+        systemctl reboot
+      fi
+
+  - path: /etc/oink/oink.conf
     permissions: '0600'
     content: |
       # Dashboard auth: set a password for unattended installs. Leave blank to
@@ -110,4 +131,4 @@ packages:
   - nodejs
 
 runcmd:
-  - [bash, /tmp/oink-setup.sh]
+  - [bash, /usr/local/sbin/oink-bootstrap.sh]

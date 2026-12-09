@@ -14,9 +14,10 @@ from models import HostState
 from verify import _sweep_stray_windows
 from verify import verify as verify_fn
 
-# Every check (7 base + 5 guac) invokes verify.wait_check once.
+# 6 base + 5 guac checks invoke verify.wait_check once. (The CSP check is
+# skipped until the stack phase installs refresh-web-csp.py.) NVIDIA adds 2.
 
-BASE_CHECK_COUNT = 7
+BASE_CHECK_COUNT = 6
 GUAC_CHECK_COUNT = 5
 TOTAL_CHECKS = BASE_CHECK_COUNT + GUAC_CHECK_COUNT
 
@@ -152,3 +153,23 @@ def test_sweep_stray_windows_warns_when_persistent(monkeypatch, cfg):
     monkeypatch.setattr(verify, "warn", lambda *a, **kw: warned.append(a))
     _sweep_stray_windows(cfg)
     assert any("Stray windows persist" in "".join(str(x) for x in w) for w in warned)
+
+
+def test_verify_csp_check_runs_once_helper_installed(monkeypatch, cfg, tmp_path):
+    """Host-phase verify must not fail on a fresh box before the stack exists."""
+    helper = tmp_path / "refresh-web-csp.py"
+    real_exists = os.path.exists
+    monkeypatch.setattr(
+        verify.os.path, "exists",
+        lambda p: p == str(helper) or real_exists(p),
+    )
+    monkeypatch.setattr(verify, "OINK_LIBEXEC", str(tmp_path))
+    fake_wait, calls = _wait_stub([True] * (TOTAL_CHECKS + 1))
+    monkeypatch.setattr(verify, "wait_check", fake_wait)
+    _patch_env(monkeypatch)
+    monkeypatch.setattr(verify, "_sweep_stray_windows", lambda c: None)
+    monkeypatch.setattr(verify.subprocess, "check_output", lambda *a, **k: b"")
+
+    res = verify_fn(cfg, HostState())
+    assert res.success is True
+    assert any("refresh-web-csp.py" in cmd for _, cmd in calls)
